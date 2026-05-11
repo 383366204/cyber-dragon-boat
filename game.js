@@ -207,9 +207,11 @@ class PlayScene extends Phaser.Scene {
         this.difficultyRamped = false;
         this.isHitFreeze = false;
         this.hitFreezeTimer = 0;
-        this.vpY = 130;
+        this.vpY = 140;
+        this.vpX = 187.5;
         this.boatBaseY = 700;
         this.boatBobPhase = 0;
+        this.tunnelScroll = 0;
     }
 
     create() {
@@ -376,6 +378,70 @@ class PlayScene extends Phaser.Scene {
             else { this.isPaused = false; this.physics.resume(); }
         };
         document.addEventListener('visibilitychange', this._visibilityHandler);
+
+        // ====== NEW: Cyber Tunnel Visual System ======
+        this.starField = this.add.graphics();
+        for (var si = 0; si < 80; si++) {
+            var sx = Phaser.Math.Between(0, 375), sy = Phaser.Math.Between(0, this.vpY + 30);
+            var sr = Phaser.Math.FloatBetween(0.3, 1.2), sa = Phaser.Math.FloatBetween(0.15, 0.6);
+            this.starField.fillStyle(0xffffff, sa);
+            this.starField.fillCircle(sx, sy, sr);
+        }
+
+        this.mountainL = this.add.graphics();
+        this.mountainR = this.add.graphics();
+        this.drawMountains();
+
+        this.cityL = [];
+        this.cityR = [];
+        for (var bi = 0; bi < 6; bi++) {
+            var bh = Phaser.Math.Between(40, 120), bx = Phaser.Math.Between(-10, 30) + bi * 12;
+            var bL = this.add.container(bx, 812 - bh).setDepth(1);
+            var bgL = this.add.graphics();
+            bgL.fillStyle(0x0a0a18, 0.7); bgL.fillRect(-bx - 5, 0, bx + 15, bh);
+            bgL.lineStyle(1, 0x00ffff, 0.15); bgL.strokeRect(-bx - 5, 0, bx + 15, bh);
+            // windows
+            for (var wi = 0; wi < Math.floor(bh / 20); wi++) {
+                var wy = 5 + wi * 20, ww = Phaser.Math.Between(4, bx + 8);
+                bgL.fillStyle(0x001828, 0.4); bgL.fillRect(-bx - 2 + (wi % 2) * 4, wy, ww, 14);
+                bgL.lineStyle(0.5, 0x00ffff, 0.08); bgL.strokeRect(-bx - 2 + (wi % 2) * 4, wy, ww, 14);
+                if (Phaser.Math.Between(0, 3) === 0) {
+                    bgL.fillStyle(0x00ffff, 0.15); bgL.fillRect(-bx - 2 + (wi % 2) * 4, wy + 6, ww, 4);
+                }
+            }
+            bL.add(bgL); this.cityL.push({ c: bL, x: bx, speed: Phaser.Math.FloatBetween(0.02, 0.06) });
+        }
+        for (bi = 0; bi < 6; bi++) {
+            var bh = Phaser.Math.Between(40, 120), bx = Phaser.Math.Between(345, 355) - bi * 12;
+            var bR = this.add.container(bx, 812 - bh).setDepth(1);
+            var bgR = this.add.graphics();
+            bgR.fillStyle(0x0a0a18, 0.7); bgR.fillRect(bx - 10, 0, 15, bh);
+            bgR.lineStyle(1, 0xff00ff, 0.15); bgR.strokeRect(bx - 10, 0, 15, bh);
+            for (wi = 0; wi < Math.floor(bh / 20); wi++) {
+                var wy = 5 + wi * 20, ww = Phaser.Math.Between(4, bx + 8);
+                bgR.fillStyle(0x180a28, 0.4); bgR.fillRect((wi % 2) * 4 - 2, wy, ww, 14);
+                bgR.lineStyle(0.5, 0xff00ff, 0.08); bgR.strokeRect((wi % 2) * 4 - 2, wy, ww, 14);
+                if (Phaser.Math.Between(0, 3) === 0) { bgR.fillStyle(0xff00ff, 0.15); bgR.fillRect((wi % 2) * 4 - 2, wy + 6, ww, 4); }
+            }
+            bR.add(bgR); this.cityR.push({ c: bR, x: bx, speed: Phaser.Math.FloatBetween(0.02, 0.06) });
+        }
+
+        this.planet = this.add.graphics();
+        this.planetX = -100;
+        this.planetSpeed = 0;
+        this.planetActive = false;
+        this.planetTimer = this.time.addEvent({
+            delay: 8000, loop: true,
+            callback: () => {
+                if (!this.planetActive && !this.isPaused && !this.isGameOver) {
+                    this.planetActive = true;
+                    this.planetX = 400;
+                    this.planetSpeed = Phaser.Math.Between(1.5, 2.5);
+                }
+            }
+        });
+
+        this.tunnelGlow = this.add.graphics().setDepth(2);
     }
 
     drawVignette() {
@@ -613,33 +679,205 @@ class PlayScene extends Phaser.Scene {
         this.scene.start('ResultsScene', { score: this.score, distance: Math.floor(this.distance) });
     }
 
+    drawMountains() {
+        this.mountainL.clear(); this.mountainR.clear();
+        var mL = [[-30, 200], [-15, 160], [0, 120], [20, 90], [35, 60], [50, 100], [65, 140], [80, 110], [95, 70], [110, 130], [125, 170], [140, 190], [155, 150], [170, 180], [185, 210], [200, 170], [215, 140], [230, 100], [245, 130], [260, 160], [275, 120], [290, 150], [310, 180], [335, 140], [360, 170], [380, 200], [400, 160]];
+        var mR = [[405, 200], [420, 170], [440, 130], [455, 160], [475, 120], [490, 150], [510, 180], [525, 140], [540, 170], [555, 200], [570, 175], [585, 145], [600, 115], [615, 150], [630, 180], [650, 140], [670, 170], [685, 200], [700, 175], [715, 145], [730, 115], [745, 150], [765, 180], [785, 140], [800, 170], [820, 200], [840, 160], [860, 130], [880, 170], [900, 150], [920, 190], [940, 160], [960, 200], [980, 170], [1000, 140]];
+        this.mountainL.fillStyle(0x050a10, 0.6);
+        this.mountainL.beginPath();
+        for (var i = 0; i < mL.length - 1; i++) { this.mountainL.moveTo(mL[i][0], mL[i][1]); }
+        this.mountainL.lineTo(mL[mL.length - 1][0], this.vpY + 20);
+        this.mountainL.closePath(); this.mountainL.fillPath();
+        this.mountainR.fillStyle(0x100a18, 0.6);
+        this.mountainR.beginPath();
+        for (var j = 0; j < mR.length - 1; j++) { this.mountainR.moveTo(mR[j][0], mR[j][1]); }
+        this.mountainR.lineTo(mR[mR.length - 1][0], this.vpY + 20);
+        this.mountainR.closePath(); this.mountainR.fillPath();
+    }
+
     update(time, delta) {
         if (this.isPaused || this.isGameOver) return;
-
         if (this.isHitFreeze) return;
 
         this.distance += this.gameSpeed * (delta / 16.67);
-        this.distanceText.setText('距离: ' + Math.floor(this.distance) + 'm');
+        this.distanceText.setText('\u8DDD\u79BB: ' + Math.floor(this.distance) + 'm');
         this.timerText.setText(this.timeLeft + 's');
 
         const elapsed = 30 - this.timeLeft;
-        if (elapsed >= 15 && !this.difficultyRamped) {
+        if (elapsed >= 12 && !this.difficultyRamped) {
             this.difficultyRamped = true;
-            if (!this.isSlowed) this.gameSpeed = 5;
+            if (!this.isSlowed) this.gameSpeed = 4.5;
             if (this.obstacleTimer) this.obstacleTimer.remove();
-            this.obstacleTimer = this.time.addEvent({
-                delay: 800, loop: true, callback: () => this.spawnObstacle()
-            });
+            this.obstacleTimer = this.time.addEvent({ delay: 2200, loop: true, callback: () => this.spawnObstacle() });
             if (this.collectibleTimer) this.collectibleTimer.remove();
-            this.collectibleTimer = this.time.addEvent({
-                delay: 1500, loop: true, callback: () => this.spawnCollectible()
-            });
+            this.collectibleTimer = this.time.addEvent({ delay: 2800, loop: true, callback: () => this.spawnCollectible() });
+        }
+        if (elapsed >= 22 && !this.isHardMode) {
+            this.isHardMode = true;
+            if (this.obstacleTimer) this.obstacleTimer.remove();
+            this.obstacleTimer = this.time.addEvent({ delay: 1600, loop: true, callback: () => this.spawnObstacle() });
         }
 
         const dt = delta / 16.67;
-        const vpX = 187.5, vpY = this.vpY;
-        const scrollAmt = this.gameSpeed * dt * 2;
+        this.tunnelScroll += this.gameSpeed * dt * 1.2;
+        if (this.tunnelScroll > 25) this.tunnelScroll -= 25;
 
+        // Stars twinkle
+        this.starField.clear();
+        for (var si = 0; si < 80; si++) {
+            var twinkle = 0.15 + Math.sin(time * 0.002 + si * 0.5) * 0.35;
+            this.starField.fillStyle(0xffffff, twinkle);
+            this.starField.fillCircle(
+                Phaser.Math.Between(0, 375), Phaser.Math.Between(0, this.vpY + 25),
+                Phaser.Math.FloatBetween(0.3, 1.2)
+            );
+        }
+
+        // City parallax scroll
+        this.cityL.forEach((b) => { b.c.x -= b.speed * this.gameSpeed * dt * 0.08; if (b.c.x < -50) b.c.x = 375 + Phaser.Math.Between(0, 30); });
+        this.cityR.forEach((b) => { b.c.x += b.speed * this.gameSpeed * dt * 0.08; if (b.c.x > 400) b.c.x = -50 - Phaser.Math.Between(0, 30); });
+
+        // Flying planet
+        if (this.planetActive) {
+            this.planetX -= this.planetSpeed * this.gameSpeed * dt * 0.5;
+            if (this.planetX < -80) { this.planetActive = false; this.planetX = -100; }
+        }
+        this.planet.clear();
+        if (this.planetActive) {
+            var px = this.planetX, py = this.vpY + 40;
+            this.planet.fillStyle(0x220033, 0.15); this.planet.fillCircle(px, py, 28);
+            this.planet.fillStyle(0xff00ff, 0.4); this.planet.fillCircle(px - 6, py - 6, 10);
+            this.planet.lineStyle(1, 0xff00ff, 0.3); this.planet.strokeCircle(px, py, 32);
+            // Planet ring
+            this.planet.lineStyle(1, 0xff88ff, 0.15); this.planet.beginPath();
+            this.planet.arc(px, py, 38, -0.2, Math.PI * 1.8); this.planet.strokePath();
+        }
+
+        // ====== 3D Neon Tunnel Rendering ======
+        var vpX = this.vpX, vpY = this.vpY;
+
+        // Tunnel side walls (filled polygons converging to VP)
+        this.tunnelGlow.clear();
+        var wallGlowAlpha = 0.12 + Math.sin(time * 0.001) * 0.04;
+        // Left wall
+        this.tunnelGlow.fillStyle(0x001030, wallGlowAlpha);
+        this.tunnelGlow.beginPath();
+        this.tunnelGlow.moveTo(vpX - 200, vpY);
+        this.tunnelGlow.lineTo(vpX - 15, 812);
+        this.tunnelGlow.lineTo(vpX - 5, vpY);
+        this.tunnelGlow.closePath(); this.tunnelGlow.fillPath();
+        // Right wall
+        this.tunnelGlow.fillStyle(0x300010, wallGlowAlpha);
+        this.tunnelGlow.beginPath();
+        this.tunnelGlow.moveTo(vpX + 200, vpY);
+        this.tunnelGlow.lineTo(vpX + 15, 812);
+        this.tunnelGlow.lineTo(vpX + 5, vpY);
+        this.tunnelGlow.closePath(); this.tunnelGlow.fillPath();
+
+        // Wall neon edge lines (bright inner edges)
+        this.tunnelGlow.lineStyle(2, 0x00ffff, 0.4 + Math.sin(time * 0.002) * 0.15);
+        this.tunnelGlow.beginPath(); this.tunnelGlow.moveTo(vpX - 15, vpY); this.tunnelGlow.lineTo(vpX - 15, 812); this.tunnelGlow.strokePath();
+        this.tunnelGlow.beginPath(); this.tunnelGlow.moveTo(vpX + 15, vpY); this.tunnelGlow.lineTo(vpX + 15, 812); this.tunnelGlow.strokePath();
+
+        // Horizontal lane markers (converging to VP)
+        this.gridFar.clear(); this.gridFar.lineStyle(1, 0x00ffff, 0.08);
+        for (var ly = Math.floor(vpY / 25); ly <= 812 + 25; ly += 25) {
+            var relY = ly - vpY, depth = Math.max(0.02, relY / (812 - vpY));
+            var spread = 375 * depth, lX = vpX - spread / 2, rX = vpX + spread / 2;
+            var yOff = ((this.gridOffsetFar || 0) * depth) % 25;
+            this.gridFar.beginPath(); this.gridFar.moveTo(lX, ly + yOff); this.gridFar.lineTo(rX, ly + yOff); this.gridFar.strokePath();
+        }
+        // Vertical perspective lines from VP
+        for (var vi = -6; vi <= 6; vi++) {
+            var vx = vpX + vi * 35;
+            this.gridFar.beginPath(); this.gridFar.moveTo(vx, vpY); this.gridFar.lineTo(vx + (vx - vpX) * 3.5, 812); this.gridFar.strokePath();
+        }
+
+        // Mid grid layer (closer, brighter)
+        this.gridMid.clear(); this.gridMid.lineStyle(1, 0x0088ff, 0.12);
+        for (var my = Math.floor(vpY / 16); my <= 812 + 16; my += 16) {
+            var mRelY = my - vpY, mDepth = Math.max(0.05, mRelY / (812 - vpY));
+            var mSpread = 375 * mDepth, mlX = vpX - mSpread / 2, mrX = vpX + mSpread / 2;
+            var myOff = ((this.gridOffsetMid || 0) * mDepth) % 16;
+            this.gridMid.beginPath(); this.gridMid.moveTo(mlX, my + myOff); this.gridMid.lineTo(mrX, my + myOff); this.gridMid.strokePath();
+        }
+
+        // Near ground grid (closest, brightest, horizontal only)
+        this.gridNear.clear(); this.gridNear.lineStyle(1.5, 0x00ddff, 0.18);
+        for (var ny = Math.floor(vpY / 10); ny <= 812 + 10; ny += 10) {
+            var nRelY = ny - vpY, nDepth = Math.max(0.08, nRelY / (812 - vpY));
+            var nSpread = 375 * nDepth, nlX = vpX - nSpread / 2, nrX = vpX + nSpread / 2;
+            var nyOff = ((this.gridOffsetNear || 0) * nDepth) % 10;
+            this.gridNear.beginPath(); this.gridNear.moveTo(nlX, ny + nyOff); this.gridNear.lineTo(nrX, ny + nyOff); this.gridNear.strokePath();
+        }
+
+        // Water surface at bottom with perspective
+        this.waterTime += delta * 0.003;
+        this.waterGraphics.clear();
+        var waterColors = [0x00aaff, 0x00ffff, 0x0088ff, 0x00ddff];
+        for (var wi = 0; wi < 6; wi++) {
+            var wy = 785 + wi * 4, wDepth = (wy - vpY) / (812 - vpY);
+            var wSpread = 375 * wDepth, wOffset = Math.sin(this.waterTime + wi * 0.8) * 3 * (0.5 + wDepth);
+            this.waterGraphics.lineStyle(Phaser.Math.FloatBetween(1, 2), waterColors[wi % 4], Phaser.Math.FloatBetween(0.15, 0.4));
+            this.waterGraphics.beginPath(); this.waterGraphics.moveTo(vpX - wSpread / 2 + wOffset, wy); this.waterGraphics.lineTo(vpX + wSpread / 2 + wOffset, wy); this.waterGraphics.strokePath();
+        }
+        this.waterDots.forEach(dot => {
+            dot.sprite.x += Math.sin(this.waterTime * dot.speed) * 0.3;
+            dot.sprite.alpha = 0.3 + Math.sin(this.waterTime * dot.speed * 2) * 0.3;
+        });
+
+        // Ambient particles
+        this.ambientParticles.forEach(p => {
+            p.y += this.gameSpeed * dt * p.driftSpeed;
+            p.x += Math.sin(this.waterTime + p.driftOffset) * 0.3;
+            if (p.y > 820) { p.y = -5; p.x = Phaser.Math.Between(10, 365); }
+        });
+
+        // Boat bobbing and swaying
+        this.boatBobPhase += delta * 0.004;
+        var bobY = Math.sin(this.boatBobPhase) * 4;
+        var swayX = Math.sin(this.boatBobPhase * 0.7) * 2;
+        this.boat.y = this.boatBaseY + bobY;
+        this.boat.x += swayX * 0.01;
+
+        this.boatAura.x = this.boat.x;
+        this.boatAura.y = this.boat.y;
+
+        // Engine trail
+        if (this.engineParticles.length < 25) {
+            var eColors = [0xff00ff, 0x00ffff, 0xff8800];
+            var ep = this.add.circle(this.boat.x + Phaser.Math.Between(-4, 4), this.boat.y + 55,
+                Phaser.Math.Between(3, 5), eColors[Phaser.Math.Between(0, 2)], 0.8);
+            this.tweens.add({
+                targets: ep, alpha: 0, scaleX: 0.3, scaleY: 0.3,
+                y: ep.y + 70, duration: Phaser.Math.Between(350, 500),
+                onComplete: () => { var idx = this.engineParticles.indexOf(ep); if (idx > -1) this.engineParticles.splice(idx, 1); ep.destroy(); }
+            });
+            this.engineParticles.push(ep);
+        }
+
+        // Obstacles: fly from VP toward player, scale up as they approach
+        this.obstacles.getChildren().forEach(obs => {
+            if (!obs.active) return;
+            obs.elapsed = (obs.elapsed || 0) + delta;
+            obs.angle += delta * 0.015;
+            var oDepth = Phaser.Math.Clamp((obs.y - vpY) / (812 - vpY), 0, 1);
+            obs.setScale(0.2 + oDepth * 0.85);
+            obs.alpha = 0.2 + oDepth * 0.8;
+            if (obs.y > 860) obs.destroy();
+        });
+
+        // Collectibles: also from VP area
+        this.collectibles.getChildren().forEach(col => {
+            if (!col.active) return;
+            col.elapsed = (col.elapsed || 0) + delta;
+            col.angle -= delta * 0.025;
+            var cDepth = Phaser.Math.Clamp((col.y - vpY) / (812 - vpY), 0, 1);
+            col.setScale(0.25 + cDepth * 0.8);
+            col.alpha = 0.25 + cDepth * 0.75;
+            if (col.y > 860) col.destroy();
+        });
+        // Grid scroll offsets (drives perspective animation)
         this.gridOffsetFar = (this.gridOffsetFar || 0) + this.gameSpeed * dt * 0.15;
         this.gridOffsetMid = (this.gridOffsetMid || 0) + this.gameSpeed * dt * 0.35;
         this.gridOffsetNear = (this.gridOffsetNear || 0) + this.gameSpeed * dt * 0.7;
@@ -647,163 +885,18 @@ class PlayScene extends Phaser.Scene {
         if (this.gridOffsetMid >= 25) this.gridOffsetMid -= 25;
         if (this.gridOffsetNear >= 20) this.gridOffsetNear -= 20;
 
-        // 3D Perspective Grid - converging to vanishing point
-        this.gridFar.clear();
-        this.gridFar.lineStyle(1, 0x000d22, 0.12);
-        for (let y = Math.floor(vpY / 30); y <= 812 + 30; y += 30) {
-            const relY = y - vpY;
-            const depth = Math.max(0.05, relY / (812 - vpY));
-            const spread = 375 * depth;
-            const leftX = vpX - spread / 2;
-            const rightX = vpX + spread / 2;
-            const yOffset = ((this.gridOffsetFar || 0) * depth) % 30;
-            this.gridFar.beginPath(); this.gridFar.moveTo(leftX, y + yOffset); this.gridFar.lineTo(rightX, y + yOffset); this.gridFar.strokePath();
-        }
-        for (let i = -4; i <= 4; i++) {
-            const baseX = vpX + i * 80;
-            this.gridFar.beginPath(); this.gridFar.moveTo(baseX, vpY); this.gridFar.lineTo(baseX + (baseX - vpX) * 4, 812); this.gridFar.strokePath();
-        }
-
-        this.gridMid.clear();
-        this.gridMid.lineStyle(1, 0x002244, 0.2);
-        for (let y = Math.floor(vpY / 18); y <= 812 + 18; y += 18) {
-            const relY = y - vpY;
-            const depth = Math.max(0.08, relY / (812 - vpY));
-            const spread = 375 * depth;
-            const leftX = vpX - spread / 2;
-            const rightX = vpX + spread / 2;
-            const yOffset = ((this.gridOffsetMid || 0) * depth) % 18;
-            this.gridMid.beginPath(); this.gridMid.moveTo(leftX, y + yOffset); this.gridMid.lineTo(rightX, y + yOffset); this.gridMid.strokePath();
-        }
-
-        this.gridNear.clear();
-        this.gridNear.lineStyle(1, 0x003366, 0.28);
-        for (let y = Math.floor(vpY / 12); y <= 812 + 12; y += 12) {
-            const relY = y - vpY;
-            const depth = Math.max(0.1, relY / (812 - vpY));
-            const spread = 375 * depth;
-            const leftX = vpX - spread / 2;
-            const rightX = vpX + spread / 2;
-            const yOffset = ((this.gridOffsetNear || 0) * depth) % 12;
-            this.gridNear.beginPath(); this.gridNear.moveTo(leftX, y + yOffset); this.gridNear.lineTo(rightX, y + yOffset); this.gridNear.strokePath();
-        }
-
-        // Water surface with perspective
-        this.waterTime += delta * 0.003;
-        this.waterGraphics.clear();
-        const waterColors = [0x00aaff, 0x00ffff, 0x0088ff, 0x00ddff];
-        for (let i = 0; i < 6; i++) {
-            const wy = 785 + i * 4;
-            const wDepth = (wy - vpY) / (812 - vpY);
-            const wSpread = 375 * wDepth;
-            const offset = Math.sin(this.waterTime + i * 0.8) * 3 * (0.5 + wDepth);
-            this.waterGraphics.lineStyle(Phaser.Math.FloatBetween(1, 2), waterColors[i % 4], Phaser.Math.FloatBetween(0.15, 0.45));
-            this.waterGraphics.beginPath(); this.waterGraphics.moveTo(vpX - wSpread / 2 + offset, wy); this.waterGraphics.lineTo(vpX + wSpread / 2 + offset, wy); this.waterGraphics.strokePath();
-        }
-        this.waterDots.forEach(dot => {
-            dot.sprite.x += Math.sin(this.waterTime * dot.speed) * 0.3;
-            dot.sprite.alpha = 0.3 + Math.sin(this.waterTime * dot.speed * 2) * 0.3;
-        });
-
-        // Ambient particles with depth
-        this.ambientParticles.forEach(p => {
-            p.y += this.gameSpeed * (delta / 16.67) * p.driftSpeed;
-            p.x += Math.sin(this.waterTime + p.driftOffset) * 0.3;
-            if (p.y > 820) { p.y = -5; p.x = Phaser.Math.Between(10, 365); }
-        });
-
-        // 3D Tunnel side borders - converge to vanishing point
-        this.borderGraphics.clear();
-        const borderAlphaBase = 0.35;
-        this.borderGraphics.lineStyle(3, 0xff00ff, borderAlphaBase);
-        this.borderGraphics.beginPath();
-        this.borderGraphics.moveTo(vpX, vpY); this.borderGraphics.lineTo(2, 812); this.borderGraphics.strokePath();
-        this.borderGraphics.beginPath();
-        this.borderGraphics.moveTo(vpX, vpY); this.borderGraphics.lineTo(373, 812); this.borderGraphics.strokePath();
-
-        this.borderGraphics.lineStyle(1.5, 0xff00ff, this.borderGlowAlpha);
-        this.borderGraphics.beginPath();
-        this.borderGraphics.moveTo(vpX + 3, vpY); this.borderGraphics.lineTo(5, 812); this.borderGraphics.strokePath();
-        this.borderGraphics.beginPath();
-        this.borderGraphics.moveTo(vpX - 3, vpY); this.borderGraphics.lineTo(371, 812); this.borderGraphics.strokePath();
-
-        this.borderGraphics.lineStyle(1, 0xff00ff, 0.4);
-        for (let y = vpY + 40; y < 812; y += 35) {
-            const bd = (y - vpY) / (812 - vpY);
-            const bxL = vpX - 187.5 * bd, bxR = vpX + 187.5 * bd;
-            this.borderGraphics.beginPath(); this.borderGraphics.moveTo(bxL, y); this.borderGraphics.lineTo(bxL + 8, y); this.borderGraphics.strokePath();
-            this.borderGraphics.beginPath(); this.borderGraphics.moveTo(bxR, y); this.borderGraphics.lineTo(bxR - 8, y); this.borderGraphics.strokePath();
-        }
-
-        // Boat bobbing and swaying (water physics feel)
-        this.boatBobPhase += delta * 0.004;
-        const bobY = Math.sin(this.boatBobPhase) * 4;
-        const swayX = Math.sin(this.boatBobPhase * 0.7) * 2;
-        const swayAngle = Math.cos(this.boatBobPhase * 0.55) * 2;
-        this.boat.y = this.boatBaseY + bobY;
-        this.boat.x += (swayX * 0.02);
-
-        this.boatAura.x = this.boat.x;
-        this.boatAura.y = this.boat.y;
-
-        if (this.engineParticles.length < 30) {
-            const colors = [0xff00ff, 0x00ffff, 0xff8800];
-            const pColor = colors[Phaser.Math.Between(0, 2)];
-            const size = Phaser.Math.Between(3, 6);
-            const p = this.add.circle(this.boat.x + Phaser.Math.Between(-5, 5), this.boat.y + 55, size, pColor, 0.8);
-            this.tweens.add({
-                targets: p, alpha: 0, scaleX: 0.3, scaleY: 0.3,
-                y: p.y + 80, duration: Phaser.Math.Between(300, 500),
-                onComplete: () => {
-                    const idx = this.engineParticles.indexOf(p);
-                    if (idx > -1) this.engineParticles.splice(idx, 1);
-                    p.destroy();
-                }
-            });
-            this.engineParticles.push(p);
-        }
-
-        // Obstacles with 3D depth scaling (grow larger as they approach)
-        this.obstacles.getChildren().forEach(obs => {
-            if (!obs.active) return;
-            obs.elapsed = (obs.elapsed || 0) + delta;
-            obs.angle += delta * 0.02;
-
-            const depthRatio = Phaser.Math.Clamp((obs.y - vpY) / (812 - vpY), 0, 1);
-            const targetScale = 0.25 + depthRatio * 0.8;
-            obs.setScale(targetScale);
-            obs.alpha = 0.3 + depthRatio * 0.7;
-
-            if (obs.y > 860) obs.destroy();
-        });
-
-        // Collectibles with 3D depth scaling
-        this.collectibles.getChildren().forEach(col => {
-            if (!col.active) return;
-            col.elapsed = (col.elapsed || 0) + delta;
-            col.angle -= delta * 0.03;
-
-            const depthRatio = Phaser.Math.Clamp((col.y - vpY) / (812 - vpY), 0, 1);
-            const targetScale = 0.3 + depthRatio * 0.75;
-            col.setScale(targetScale);
-            col.alpha = 0.35 + depthRatio * 0.65;
-
-            if (col.y > 860) col.destroy();
-        });
-
+        // Timer ring arc
         this.timerRing.clear();
-        const ringColor = this.timeLeft <= 5 ? 0xff0000 : 0x00ffff;
-        const ringAlpha = this.timeLeft <= 5 ? 0.6 : 0.4;
-        const ringRadius = 22;
-        const ringStart = -Math.PI / 2;
-        const ringEnd = ringStart + (Math.PI * 2 * (this.timeLeft / 30));
-        this.timerRing.lineStyle(3, ringColor, ringAlpha);
+        var tRingColor = this.timeLeft <= 5 ? 0xff0000 : 0x00ffff;
+        var tRingAlpha = this.timeLeft <= 5 ? 0.6 : 0.4;
+        this.timerRing.lineStyle(3, tRingColor, tRingAlpha);
         this.timerRing.beginPath();
-        this.timerRing.arc(0, 0, ringRadius, ringStart, ringEnd);
+        this.timerRing.arc(0, 0, 22, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (this.timeLeft / 30)));
         this.timerRing.strokePath();
 
+        // Warning flash when time running low
         if (this.timeLeft <= 5) {
-            const flash = 0.5 + Math.sin(time * 0.008) * 0.2;
+            var flash = 0.5 + Math.sin(time * 0.008) * 0.2;
             this.timerBg.clear();
             this.timerBg.fillStyle(0x0a1428, flash);
             this.timerBg.fillRoundedRect(0, 0, 80, 38, 4);
