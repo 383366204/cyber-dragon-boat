@@ -552,11 +552,12 @@ class PlayScene extends Phaser.Scene {
             gfx.generateTexture('obstacle', 44, 44);
             gfx.destroy();
         }
-        const x = Phaser.Math.Between(50, 325);
-        const obstacle = this.obstacles.create(x, -44, 'obstacle');
+        var laneX = this.pickLane(true);
+        var obstacle = this.obstacles.create(laneX, -44, 'obstacle');
         obstacle.setVelocityY(this.gameSpeed * 60);
         obstacle.body.setAllowGravity(false);
         obstacle.elapsed = 0;
+        obstacle._lane = this.lastObsLane;
     }
 
     spawnCollectible() {
@@ -580,11 +581,25 @@ class PlayScene extends Phaser.Scene {
             gfx.generateTexture('collectible', 36, 36);
             gfx.destroy();
         }
-        const x = Phaser.Math.Between(50, 325);
-        const collectible = this.collectibles.create(x, -36, 'collectible');
+        var laneX = this.pickLane(false);
+        var collectible = this.collectibles.create(laneX, -36, 'collectible');
         collectible.setVelocityY(this.gameSpeed * 60);
         collectible.body.setAllowGravity(false);
         collectible.elapsed = 0;
+        collectible._lane = this.lastColLane;
+    }
+
+    pickLane(isObstacle) {
+        var lanes = [70, 130, 187, 245, 305];
+        var occupied = [];
+        this.obstacles.getChildren().forEach(function(o) { if (o.active && o.y < 200 && o._lane !== undefined) occupied.push(o._lane); });
+        this.collectibles.getChildren().forEach(function(c) { if (c.active && c.y < 200 && c._lane !== undefined) occupied.push(c._lane); });
+        var available = lanes.filter(function(v, i) { return occupied.indexOf(i) === -1; });
+        if (available.length === 0) available = lanes;
+        var idx = Phaser.Math.Between(0, available.length - 1);
+        var picked = lanes.indexOf(available[idx]);
+        if (isObstacle) this.lastObsLane = picked; else this.lastColLane = picked;
+        return available[idx];
     }
 
     collectItem(boat, item) {
