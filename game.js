@@ -101,6 +101,7 @@ class StartScene extends Phaser.Scene {
         });
 
         btnGraphics.on('pointerdown', () => {
+            AudioManager.init();
             if (this.sound.locked) {
                 this.sound.unlock();
             }
@@ -173,6 +174,21 @@ class PlayScene extends Phaser.Scene {
         this.gridGraphics.strokePath();
         this.gridOffset = 0;
 
+        // Neon boundary lines
+        const leftBorder = this.add.graphics();
+        leftBorder.lineStyle(3, 0xff00ff, 0.6);
+        leftBorder.beginPath();
+        leftBorder.moveTo(1, 0);
+        leftBorder.lineTo(1, 812);
+        leftBorder.strokePath();
+
+        const rightBorder = this.add.graphics();
+        rightBorder.lineStyle(3, 0xff00ff, 0.6);
+        rightBorder.beginPath();
+        rightBorder.moveTo(374, 0);
+        rightBorder.lineTo(374, 812);
+        rightBorder.strokePath();
+
         // Generate mecha boat texture
         if (!this.textures.exists('boat')) {
             const boatGfx = this.make.graphics({ add: false });
@@ -226,6 +242,8 @@ class PlayScene extends Phaser.Scene {
             this.boat.setAngle(0);
         });
 
+        this.input.maxPointers = 1;
+
         // HUD text
         this.distanceText = this.add.text(10, 10, '距离: 0m', {
             fontSize: '16px', fontFamily: 'Arial', color: '#00ccff'
@@ -239,14 +257,22 @@ class PlayScene extends Phaser.Scene {
             fontSize: '16px', fontFamily: 'Arial', color: '#00ff00'
         }).setOrigin(1, 0).setScrollFactor(0);
 
+        // HUD background panels
+        const hudBg = this.add.graphics().setScrollFactor(0);
+        hudBg.fillStyle(0x000000, 0.5);
+        hudBg.fillRoundedRect(5, 5, 120, 25, 5);  // distance
+        hudBg.fillRoundedRect(155, 5, 65, 30, 5); // timer
+        hudBg.fillRoundedRect(250, 5, 120, 25, 5); // score
+
         // 30-second countdown timer
         this.timerEvent = this.time.addEvent({
             delay: 1000,
             repeat: 29,
             callback: () => {
                 this.timeLeft--;
-                if (this.timeLeft <= 5) {
+                if (this.timeLeft <= 5 && this.timeLeft > 0) {
                     this.timerText.setColor('#ff0000');
+                    AudioManager.warning();
                 }
                 if (this.timeLeft <= 0) {
                     this.endGame();
@@ -336,13 +362,25 @@ class PlayScene extends Phaser.Scene {
     }
 
     collectItem(boat, item) {
+        const floatText = this.add.text(item.x, item.y, '+10', {
+            fontSize: '18px', fontFamily: 'Arial', color: '#00ff00'
+        }).setOrigin(0.5);
+        this.tweens.add({
+            targets: floatText,
+            y: item.y - 50,
+            alpha: 0,
+            duration: 800,
+            onComplete: () => floatText.destroy()
+        });
         item.destroy();
+        AudioManager.collect();
         this.score += 10;
         this.scoreText.setText('核心: ' + this.score);
     }
 
     hitObstacle(boat, obstacle) {
-        if (this.isSlowed) return;
+        if (this.isSlowed || this.isGameOver) return;
+        AudioManager.hit();
 
         obstacle.destroy();
         this.isSlowed = true;
@@ -374,6 +412,9 @@ class PlayScene extends Phaser.Scene {
         this.isGameOver = true;
 
         // Cleanup
+        if (this.timerEvent) this.timerEvent.remove();
+        if (this.obstacleTimer) this.obstacleTimer.remove();
+        if (this.collectibleTimer) this.collectibleTimer.remove();
         if (this._visibilityHandler) {
             document.removeEventListener('visibilitychange', this._visibilityHandler);
         }
