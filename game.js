@@ -14,6 +14,34 @@ function interpolateColor(c1, c2, t) {
     return (r << 16) | (g << 8) | b;
 }
 
+// Simple Web Audio API sound generator
+const AudioManager = {
+    ctx: null,
+    init() {
+        if (!this.ctx) {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+    },
+    playTone(freq, duration, type = 'square', volume = 0.15) {
+        if (!this.ctx) return;
+        try {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.value = freq;
+            gain.gain.value = volume;
+            gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start();
+            osc.stop(this.ctx.currentTime + duration);
+        } catch (e) { /* ignore audio errors */ }
+    },
+    collect() { this.playTone(880, 0.1, 'square', 0.1); this.playTone(1320, 0.1, 'sine', 0.08); },
+    hit() { this.playTone(100, 0.3, 'sawtooth', 0.15); },
+    warning() { this.playTone(660, 0.08, 'square', 0.1); setTimeout(() => this.playTone(880, 0.08, 'square', 0.1), 100); }
+};
+
 class StartScene extends Phaser.Scene {
     constructor() {
         super({ key: 'StartScene' });
@@ -145,11 +173,31 @@ class PlayScene extends Phaser.Scene {
         this.gridGraphics.strokePath();
         this.gridOffset = 0;
 
-        // Generate boat texture at runtime
+        // Generate mecha boat texture
         if (!this.textures.exists('boat')) {
             const boatGfx = this.make.graphics({ add: false });
-            boatGfx.fillStyle(0x00ffff, 1);
-            boatGfx.fillRect(0, 0, 60, 100);
+            // Main hull
+            boatGfx.fillStyle(0x004466, 1);
+            boatGfx.fillRoundedRect(5, 20, 50, 70, 8);
+            // Hull outline (neon)
+            boatGfx.lineStyle(2, 0x00ffff, 1);
+            boatGfx.strokeRoundedRect(5, 20, 50, 70, 8);
+            // Dragon head (triangle)
+            boatGfx.fillStyle(0x00ffff, 0.8);
+            boatGfx.fillTriangle(30, 0, 10, 25, 50, 25);
+            boatGfx.lineStyle(1, 0x00ffff, 1);
+            boatGfx.strokeTriangle(30, 0, 10, 25, 50, 25);
+            // Engine glow at bottom
+            boatGfx.fillStyle(0xff00ff, 0.6);
+            boatGfx.fillCircle(30, 95, 8);
+            // Side accents
+            boatGfx.lineStyle(1, 0x00ffff, 0.5);
+            boatGfx.beginPath();
+            boatGfx.moveTo(5, 40);
+            boatGfx.lineTo(0, 50);
+            boatGfx.moveTo(55, 40);
+            boatGfx.lineTo(60, 50);
+            boatGfx.strokePath();
             boatGfx.generateTexture('boat', 60, 100);
             boatGfx.destroy();
         }
@@ -240,8 +288,21 @@ class PlayScene extends Phaser.Scene {
     spawnObstacle() {
         if (!this.textures.exists('obstacle')) {
             const gfx = this.make.graphics({ add: false });
-            gfx.fillStyle(0xff0044, 1);
-            gfx.fillRect(0, 0, 40, 40);
+            // Energy block - diamond shape
+            gfx.fillStyle(0xff0044, 0.8);
+            gfx.beginPath();
+            gfx.moveTo(20, 0);
+            gfx.lineTo(40, 20);
+            gfx.lineTo(20, 40);
+            gfx.lineTo(0, 20);
+            gfx.closePath();
+            gfx.fillPath();
+            // Glow outline
+            gfx.lineStyle(2, 0xff0044, 1);
+            gfx.strokePath();
+            // Inner glow
+            gfx.fillStyle(0xff4466, 0.4);
+            gfx.fillCircle(20, 20, 8);
             gfx.generateTexture('obstacle', 40, 40);
             gfx.destroy();
         }
@@ -255,8 +316,15 @@ class PlayScene extends Phaser.Scene {
     spawnCollectible() {
         if (!this.textures.exists('collectible')) {
             const gfx = this.make.graphics({ add: false });
-            gfx.fillStyle(0x00ff00, 1);
-            gfx.fillCircle(15, 15, 15);
+            // Energy core - circle with inner triangle
+            gfx.fillStyle(0x00ff00, 0.6);
+            gfx.fillCircle(15, 15, 14);
+            // Inner triangle
+            gfx.fillStyle(0x00ff88, 0.8);
+            gfx.fillTriangle(15, 5, 8, 20, 22, 20);
+            // Glow ring
+            gfx.lineStyle(2, 0x00ff00, 1);
+            gfx.strokeCircle(15, 15, 14);
             gfx.generateTexture('collectible', 30, 30);
             gfx.destroy();
         }
