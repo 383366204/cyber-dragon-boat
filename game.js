@@ -920,7 +920,8 @@ const config = {
     parent: 'game-container',
     scale: {
         mode: Phaser.Scale.FIT,
-        autoCenter: Phaser.Scale.CENTER_BOTH
+        autoCenter: Phaser.Scale.CENTER_BOTH,
+        orientation: Phaser.Scale.PORTRAIT
     },
     physics: {
         default: 'arcade',
@@ -930,6 +931,11 @@ const config = {
         }
     },
     backgroundColor: '#0a0a1a',
+    render: {
+        pixelArt: true,
+        antialias: true,
+        roundPixels: true
+    },
     scene: [StartScene, PlayScene, ResultsScene]
 };
 
