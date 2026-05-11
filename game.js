@@ -205,6 +205,11 @@ class PlayScene extends Phaser.Scene {
         this.isGameOver = false;
         this.isPaused = false;
         this.difficultyRamped = false;
+        this.isHitFreeze = false;
+        this.hitFreezeTimer = 0;
+        this.vpY = 130;
+        this.boatBaseY = 700;
+        this.boatBobPhase = 0;
     }
 
     create() {
@@ -550,23 +555,40 @@ class PlayScene extends Phaser.Scene {
     hitObstacle(boat, obstacle) {
         if (this.isGameOver) return;
         if (obstacle.active) obstacle.destroy();
+
         AudioManager.hit();
+
+        this.boat.setTint(0xff0000);
+        this.time.addEvent({
+            delay: 500,
+            callback: () => { if (this.boat) this.boat.clearTint(); }
+        });
+        this.cameras.main.shake(200, 0.018);
+
+        if (!this.isHitFreeze && !this.isPaused) {
+            this.isHitFreeze = true;
+            this.hitFreezeTimer = this.time.now;
+            const prevDrag = this.input.enabled;
+            this.input.enabled = false;
+
+            this.obstacles.getChildren().forEach(o => { if (o.active && o.body) o.body.velocity.y = 0; });
+            this.collectibles.getChildren().forEach(c => { if (c.active && c.body) c.body.velocity.y = 0; });
+
+            this.time.addEvent({
+                delay: 500,
+                callback: () => {
+                    this.isHitFreeze = false;
+                    this.input.enabled = prevDrag;
+                    this.obstacles.getChildren().forEach(o => { if (o.active && o.body) o.body.velocity.y = this.gameSpeed * 60; });
+                    this.collectibles.getChildren().forEach(c => { if (c.active && c.body) c.body.velocity.y = this.gameSpeed * 60; });
+                }
+            });
+        }
+
         if (!this.isSlowed) {
             this.isSlowed = true;
             this.timeLeft = Math.max(0, this.timeLeft - 3);
             this.gameSpeed *= 0.5;
-            this.boat.setTint(0xff0000);
-            this.time.addEvent({
-                delay: 500,
-                callback: () => { if (this.boat) this.boat.clearTint(); }
-            });
-            this.cameras.main.shake(200, 0.01);
-            const prevDragEnabled = this.input.enabled;
-            this.input.enabled = false;
-            this.time.addEvent({
-                delay: 800,
-                callback: () => { this.input.enabled = prevDragEnabled; }
-            });
             this.time.addEvent({
                 delay: 3000,
                 callback: () => {
@@ -594,6 +616,8 @@ class PlayScene extends Phaser.Scene {
     update(time, delta) {
         if (this.isPaused || this.isGameOver) return;
 
+        if (this.isHitFreeze) return;
+
         this.distance += this.gameSpeed * (delta / 16.67);
         this.distanceText.setText('距离: ' + Math.floor(this.distance) + 'm');
         this.timerText.setText(this.timeLeft + 's');
@@ -613,64 +637,111 @@ class PlayScene extends Phaser.Scene {
         }
 
         const dt = delta / 16.67;
-        this.gridOffsetFar += this.gameSpeed * dt * 0.3;
-        this.gridOffsetMid += this.gameSpeed * dt * 0.5;
-        this.gridOffsetNear += this.gameSpeed * dt * 0.8;
-        if (this.gridOffsetFar >= 60) this.gridOffsetFar -= 60;
-        if (this.gridOffsetMid >= 30) this.gridOffsetMid -= 30;
-        if (this.gridOffsetNear >= 30) this.gridOffsetNear -= 30;
+        const vpX = 187.5, vpY = this.vpY;
+        const scrollAmt = this.gameSpeed * dt * 2;
 
+        this.gridOffsetFar = (this.gridOffsetFar || 0) + this.gameSpeed * dt * 0.15;
+        this.gridOffsetMid = (this.gridOffsetMid || 0) + this.gameSpeed * dt * 0.35;
+        this.gridOffsetNear = (this.gridOffsetNear || 0) + this.gameSpeed * dt * 0.7;
+        if (this.gridOffsetFar >= 50) this.gridOffsetFar -= 50;
+        if (this.gridOffsetMid >= 25) this.gridOffsetMid -= 25;
+        if (this.gridOffsetNear >= 20) this.gridOffsetNear -= 20;
+
+        // 3D Perspective Grid - converging to vanishing point
         this.gridFar.clear();
-        this.gridFar.lineStyle(1, 0x001122, 0.15);
-        for (let x = 0; x <= 375; x += 60) {
-            this.gridFar.beginPath(); this.gridFar.moveTo(x, -60); this.gridFar.lineTo(x, 812); this.gridFar.strokePath();
+        this.gridFar.lineStyle(1, 0x000d22, 0.12);
+        for (let y = Math.floor(vpY / 30); y <= 812 + 30; y += 30) {
+            const relY = y - vpY;
+            const depth = Math.max(0.05, relY / (812 - vpY));
+            const spread = 375 * depth;
+            const leftX = vpX - spread / 2;
+            const rightX = vpX + spread / 2;
+            const yOffset = ((this.gridOffsetFar || 0) * depth) % 30;
+            this.gridFar.beginPath(); this.gridFar.moveTo(leftX, y + yOffset); this.gridFar.lineTo(rightX, y + yOffset); this.gridFar.strokePath();
         }
-        for (let y = -60; y <= 812; y += 60) {
-            this.gridFar.beginPath(); this.gridFar.moveTo(0, y + this.gridOffsetFar); this.gridFar.lineTo(375, y + this.gridOffsetFar); this.gridFar.strokePath();
+        for (let i = -4; i <= 4; i++) {
+            const baseX = vpX + i * 80;
+            this.gridFar.beginPath(); this.gridFar.moveTo(baseX, vpY); this.gridFar.lineTo(baseX + (baseX - vpX) * 4, 812); this.gridFar.strokePath();
         }
 
         this.gridMid.clear();
-        this.gridMid.lineStyle(1, 0x003344, 0.25);
-        for (let x = 0; x <= 375; x += 30) {
-            this.gridMid.beginPath(); this.gridMid.moveTo(x, -30); this.gridMid.lineTo(x, 812); this.gridMid.strokePath();
-        }
-        for (let y = -30; y <= 812; y += 30) {
-            this.gridMid.beginPath(); this.gridMid.moveTo(0, y + this.gridOffsetMid); this.gridMid.lineTo(375, y + this.gridOffsetMid); this.gridMid.strokePath();
+        this.gridMid.lineStyle(1, 0x002244, 0.2);
+        for (let y = Math.floor(vpY / 18); y <= 812 + 18; y += 18) {
+            const relY = y - vpY;
+            const depth = Math.max(0.08, relY / (812 - vpY));
+            const spread = 375 * depth;
+            const leftX = vpX - spread / 2;
+            const rightX = vpX + spread / 2;
+            const yOffset = ((this.gridOffsetMid || 0) * depth) % 18;
+            this.gridMid.beginPath(); this.gridMid.moveTo(leftX, y + yOffset); this.gridMid.lineTo(rightX, y + yOffset); this.gridMid.strokePath();
         }
 
         this.gridNear.clear();
-        this.gridNear.lineStyle(1, 0x004466, 0.3);
-        for (let y = -30; y <= 812; y += 30) {
-            this.gridNear.beginPath(); this.gridNear.moveTo(0, y + this.gridOffsetNear); this.gridNear.lineTo(375, y + this.gridOffsetNear); this.gridNear.strokePath();
+        this.gridNear.lineStyle(1, 0x003366, 0.28);
+        for (let y = Math.floor(vpY / 12); y <= 812 + 12; y += 12) {
+            const relY = y - vpY;
+            const depth = Math.max(0.1, relY / (812 - vpY));
+            const spread = 375 * depth;
+            const leftX = vpX - spread / 2;
+            const rightX = vpX + spread / 2;
+            const yOffset = ((this.gridOffsetNear || 0) * depth) % 12;
+            this.gridNear.beginPath(); this.gridNear.moveTo(leftX, y + yOffset); this.gridNear.lineTo(rightX, y + yOffset); this.gridNear.strokePath();
         }
 
+        // Water surface with perspective
         this.waterTime += delta * 0.003;
         this.waterGraphics.clear();
         const waterColors = [0x00aaff, 0x00ffff, 0x0088ff, 0x00ddff];
         for (let i = 0; i < 6; i++) {
             const wy = 785 + i * 4;
-            const offset = Math.sin(this.waterTime + i * 0.8) * 3;
-            this.waterGraphics.lineStyle(Phaser.Math.FloatBetween(1, 2), waterColors[i % 4], Phaser.Math.FloatBetween(0.1, 0.4));
-            this.waterGraphics.beginPath();
-            this.waterGraphics.moveTo(0 + offset, wy);
-            this.waterGraphics.lineTo(375 + offset, wy);
-            this.waterGraphics.strokePath();
+            const wDepth = (wy - vpY) / (812 - vpY);
+            const wSpread = 375 * wDepth;
+            const offset = Math.sin(this.waterTime + i * 0.8) * 3 * (0.5 + wDepth);
+            this.waterGraphics.lineStyle(Phaser.Math.FloatBetween(1, 2), waterColors[i % 4], Phaser.Math.FloatBetween(0.15, 0.45));
+            this.waterGraphics.beginPath(); this.waterGraphics.moveTo(vpX - wSpread / 2 + offset, wy); this.waterGraphics.lineTo(vpX + wSpread / 2 + offset, wy); this.waterGraphics.strokePath();
         }
         this.waterDots.forEach(dot => {
             dot.sprite.x += Math.sin(this.waterTime * dot.speed) * 0.3;
             dot.sprite.alpha = 0.3 + Math.sin(this.waterTime * dot.speed * 2) * 0.3;
         });
 
+        // Ambient particles with depth
         this.ambientParticles.forEach(p => {
             p.y += this.gameSpeed * (delta / 16.67) * p.driftSpeed;
             p.x += Math.sin(this.waterTime + p.driftOffset) * 0.3;
-            if (p.y > 820) {
-                p.y = -5;
-                p.x = Phaser.Math.Between(10, 365);
-            }
+            if (p.y > 820) { p.y = -5; p.x = Phaser.Math.Between(10, 365); }
         });
 
-        this.drawSideBorders();
+        // 3D Tunnel side borders - converge to vanishing point
+        this.borderGraphics.clear();
+        const borderAlphaBase = 0.35;
+        this.borderGraphics.lineStyle(3, 0xff00ff, borderAlphaBase);
+        this.borderGraphics.beginPath();
+        this.borderGraphics.moveTo(vpX, vpY); this.borderGraphics.lineTo(2, 812); this.borderGraphics.strokePath();
+        this.borderGraphics.beginPath();
+        this.borderGraphics.moveTo(vpX, vpY); this.borderGraphics.lineTo(373, 812); this.borderGraphics.strokePath();
+
+        this.borderGraphics.lineStyle(1.5, 0xff00ff, this.borderGlowAlpha);
+        this.borderGraphics.beginPath();
+        this.borderGraphics.moveTo(vpX + 3, vpY); this.borderGraphics.lineTo(5, 812); this.borderGraphics.strokePath();
+        this.borderGraphics.beginPath();
+        this.borderGraphics.moveTo(vpX - 3, vpY); this.borderGraphics.lineTo(371, 812); this.borderGraphics.strokePath();
+
+        this.borderGraphics.lineStyle(1, 0xff00ff, 0.4);
+        for (let y = vpY + 40; y < 812; y += 35) {
+            const bd = (y - vpY) / (812 - vpY);
+            const bxL = vpX - 187.5 * bd, bxR = vpX + 187.5 * bd;
+            this.borderGraphics.beginPath(); this.borderGraphics.moveTo(bxL, y); this.borderGraphics.lineTo(bxL + 8, y); this.borderGraphics.strokePath();
+            this.borderGraphics.beginPath(); this.borderGraphics.moveTo(bxR, y); this.borderGraphics.lineTo(bxR - 8, y); this.borderGraphics.strokePath();
+        }
+
+        // Boat bobbing and swaying (water physics feel)
+        this.boatBobPhase += delta * 0.004;
+        const bobY = Math.sin(this.boatBobPhase) * 4;
+        const swayX = Math.sin(this.boatBobPhase * 0.7) * 2;
+        const swayAngle = Math.cos(this.boatBobPhase * 0.55) * 2;
+        this.boat.y = this.boatBaseY + bobY;
+        this.boat.x += (swayX * 0.02);
 
         this.boatAura.x = this.boat.x;
         this.boatAura.y = this.boat.y;
@@ -692,21 +763,32 @@ class PlayScene extends Phaser.Scene {
             this.engineParticles.push(p);
         }
 
+        // Obstacles with 3D depth scaling (grow larger as they approach)
         this.obstacles.getChildren().forEach(obs => {
             if (!obs.active) return;
             obs.elapsed = (obs.elapsed || 0) + delta;
             obs.angle += delta * 0.02;
-            const scale = 1 + Math.sin(obs.elapsed * 0.003) * 0.05;
-            obs.setScale(scale);
-            if (obs.y > 850) obs.destroy();
+
+            const depthRatio = Phaser.Math.Clamp((obs.y - vpY) / (812 - vpY), 0, 1);
+            const targetScale = 0.25 + depthRatio * 0.8;
+            obs.setScale(targetScale);
+            obs.alpha = 0.3 + depthRatio * 0.7;
+
+            if (obs.y > 860) obs.destroy();
         });
 
+        // Collectibles with 3D depth scaling
         this.collectibles.getChildren().forEach(col => {
             if (!col.active) return;
             col.elapsed = (col.elapsed || 0) + delta;
-            col.angle += delta * 0.03;
-            col.alpha = 0.9 + Math.sin(col.elapsed * 0.004) * 0.1;
-            if (col.y > 850) col.destroy();
+            col.angle -= delta * 0.03;
+
+            const depthRatio = Phaser.Math.Clamp((col.y - vpY) / (812 - vpY), 0, 1);
+            const targetScale = 0.3 + depthRatio * 0.75;
+            col.setScale(targetScale);
+            col.alpha = 0.35 + depthRatio * 0.65;
+
+            if (col.y > 860) col.destroy();
         });
 
         this.timerRing.clear();
