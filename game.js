@@ -379,32 +379,49 @@ class PlayScene extends Phaser.Scene {
     }
 
     hitObstacle(boat, obstacle) {
-        if (this.isSlowed || this.isGameOver) return;
+        if (this.isGameOver) return;
+
+        // FIX: Always destroy the colliding obstacle first, BEFORE the isSlowed check
+        // This prevents multiple obstacles from surviving when they collide simultaneously
+        if (obstacle.active) obstacle.destroy();
+
         AudioManager.hit();
 
-        obstacle.destroy();
-        this.isSlowed = true;
-        this.timeLeft = Math.max(0, this.timeLeft - 3);
-        this.gameSpeed *= 0.5;
+        // Only apply penalty once per penalty window
+        if (!this.isSlowed) {
+            this.isSlowed = true;
+            this.timeLeft = Math.max(0, this.timeLeft - 3);
+            this.gameSpeed *= 0.5;
 
-        // Visual feedback - red tint
-        this.boat.setTint(0xff0000);
-        this.time.addEvent({
-            delay: 500,
-            callback: () => { if (this.boat) this.boat.clearTint(); }
-        });
+            // Visual feedback - red tint
+            this.boat.setTint(0xff0000);
+            this.time.addEvent({
+                delay: 500,
+                callback: () => { if (this.boat) this.boat.clearTint(); }
+            });
 
-        // Camera shake
-        this.cameras.main.shake(200, 0.01);
+            // Camera shake
+            this.cameras.main.shake(200, 0.01);
 
-        // Recovery after 3 seconds
-        this.time.addEvent({
-            delay: 3000,
-            callback: () => {
-                this.isSlowed = false;
-                this.gameSpeed = this.difficultyRamped ? 5 : 3;
-            }
-        });
+            // Briefly disable drag control to make slowdown FEEL more tangible
+            const prevDragEnabled = this.input.enabled;
+            this.input.enabled = false;
+            this.time.addEvent({
+                delay: 800,
+                callback: () => { this.input.enabled = prevDragEnabled; }
+            });
+
+            // Recovery after 3 seconds
+            this.time.addEvent({
+                delay: 3000,
+                callback: () => {
+                    this.isSlowed = false;
+                    this.gameSpeed = this.difficultyRamped ? 5 : 3;
+                    this.input.enabled = true;
+                    if (this.boat) this.boat.setAngle(0);
+                }
+            });
+        }
     }
 
     endGame() {
